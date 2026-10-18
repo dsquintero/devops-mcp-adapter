@@ -2,7 +2,7 @@
 
 > Proyecto comunitario, **no oficial**: no está afiliado ni respaldado por Microsoft. Azure DevOps es una marca de Microsoft.
 
-Servidor MCP (Model Context Protocol) que conecta asistentes de IA (Claude Code, OpenCode, Cursor, VS Code Copilot…) con **Azure DevOps Server (on-premises)** —y también con Azure DevOps Services— a través de su API REST.
+Servidor MCP (Model Context Protocol) que conecta asistentes de IA (Claude Code, OpenCode, Codex, Cursor, VS Code Copilot…) con **Azure DevOps Server (on-premises)** —y también con Azure DevOps Services— a través de su API REST.
 
 El servidor oficial `@azure-devops/mcp` solo funciona con la nube (`dev.azure.com`): únicamente acepta PATs de hosts de la nube y fija `api-version=7.2-preview`. Este adaptador está pensado para colecciones propias (self-hosted), usa por defecto la **API 6.0** (Azure DevOps Server 2020) y sigue el mismo diseño de herramientas que el servidor oficial.
 
@@ -108,11 +108,38 @@ Agrega el servidor a tu configuración global `~/.config/opencode/opencode.json`
 
 **Verificar:** ejecuta `opencode mcp list` y luego pregunta *"¿quién soy en Azure DevOps?"*.
 
+#### Codex
+
+La CLI, la extensión de IDE y la app de escritorio de Codex comparten la misma configuración. Agrega el servidor a `~/.codex/config.toml` (todos los proyectos) o a `.codex/config.toml` en la raíz de un proyecto (solo se carga si marcaste el proyecto como de confianza):
+
+```toml
+[mcp_servers.azure-devops-server-mcp]
+command = "npx"
+args = ["-y", "github:dsquintero/azure-devops-server-mcp"]
+env_vars = ["AZURE_DEVOPS_PAT"]
+startup_timeout_sec = 30
+
+[mcp_servers.azure-devops-server-mcp.env]
+AZURE_DEVOPS_ORG_URL = "https://your-devops-server.com/CollectionName"
+```
+
+- `env_vars` reenvía `AZURE_DEVOPS_PAT` desde tu terminal, así que el PAT no queda escrito en el archivo y `.codex/config.toml` se puede subir a git. Los valores de la tabla `env` son literales: Codex no reemplaza `${VAR}` ni `{env:VAR}` ahí.
+- `startup_timeout_sec` amplía el límite por defecto de 10 segundos, que puede quedarse corto la primera vez que `npx` descarga el paquete.
+- En Windows, si el servidor no arranca, usa `command = "cmd"` y `args = ["/c", "npx", "-y", "github:dsquintero/azure-devops-server-mcp"]`.
+
+También puedes agregarlo por comando, pero `--env` guarda el valor del PAT tal cual en `~/.codex/config.toml`; si lo usas, cambia después esa línea por `env_vars`:
+
+```bash
+codex mcp add azure-devops-server-mcp --env AZURE_DEVOPS_ORG_URL=https://your-devops-server.com/CollectionName --env AZURE_DEVOPS_PAT=$AZURE_DEVOPS_PAT -- npx -y github:dsquintero/azure-devops-server-mcp
+```
+
+**Verificar:** ejecuta `codex mcp list` o escribe `/mcp` dentro de una sesión de `codex`, y luego pregunta *"¿quién soy en Azure DevOps?"*.
+
 #### Otros clientes (Cursor, Claude Desktop, Windsurf…)
 
 Usan el formato común `mcpServers` (ver [mcp_config.example.json](mcp_config.example.json)). La mayoría no reemplaza variables de entorno, así que el PAT debe ir escrito en el archivo: mantenlo fuera de git.
 
-Archivos listos para copiar: [examples/claude-code.mcp.json](examples/claude-code.mcp.json) · [examples/opencode.json](examples/opencode.json) · [mcp_config.example.json](mcp_config.example.json)
+Archivos listos para copiar: [examples/claude-code.mcp.json](examples/claude-code.mcp.json) · [examples/opencode.json](examples/opencode.json) · [examples/codex.config.toml](examples/codex.config.toml) · [mcp_config.example.json](mcp_config.example.json)
 
 ### 4. Variables de entorno
 
@@ -140,12 +167,12 @@ Perfiles sugeridos:
 
 | Síntoma | Solución |
 | --- | --- |
-| `Invalid configuration: AZURE_DEVOPS_PAT is required`, o el cliente solo dice `Connection closed` / `failed` | El cliente no ve una variable obligatoria: reinicia la terminal y el cliente después de exportarla, y revisa `{env:…}` (OpenCode) frente a `${…}` (Claude Code). Si ejecutas el comando del servidor en una terminal con las mismas variables, verás el error exacto |
+| `Invalid configuration: AZURE_DEVOPS_PAT is required`, o el cliente solo dice `Connection closed` / `failed` | El cliente no ve una variable obligatoria: reinicia la terminal y el cliente después de exportarla, y revisa `{env:…}` (OpenCode) frente a `${…}` (Claude Code) y `env_vars` (Codex). Si ejecutas el comando del servidor en una terminal con las mismas variables, verás el error exacto |
 | `[HTTP 401]` / `[HTTP 203]` | El PAT venció o es incorrecto |
 | `[HTTP 403]` | Al PAT le falta un permiso, o no tienes acceso a ese proyecto |
 | `Network error (UNABLE_TO_VERIFY_LEAF_SIGNATURE / SELF_SIGNED_CERT…)` | Define `NODE_EXTRA_CA_CERTS` con la CA corporativa |
 | `Network error (ENOTFOUND / ECONNREFUSED / ETIMEDOUT)` | Revisa la URL y que estés conectado a la VPN |
-| OpenCode marca el servidor como fallido al primer arranque | Aumenta `timeout`, o ejecuta una vez `npx -y github:dsquintero/azure-devops-server-mcp` en una terminal para dejarlo en caché (detenlo con Ctrl+C) |
+| OpenCode o Codex marcan el servidor como fallido al primer arranque | Aumenta `timeout` (OpenCode) o `startup_timeout_sec` (Codex), o ejecuta una vez `npx -y github:dsquintero/azure-devops-server-mcp` en una terminal para dejarlo en caché (detenlo con Ctrl+C) |
 | `TF401320: Rule Error for field …` al crear o actualizar | Una regla del proceso exige ese campo. El error lista todos los campos que faltan; usa `get_type` (ver `requiredOnCreate`) o `validateOnly` para comprobarlo antes de guardar |
 
 ---
@@ -311,6 +338,32 @@ O en un `.mcp.json` compartido:
 }
 ```
 
+### Codex
+
+`env_vars` reenvía cada variable con su mismo nombre, así que para el oficial exporta el base64 directamente como `PERSONAL_ACCESS_TOKEN` (en lugar de `ADO_CLOUD_PAT_B64`):
+
+```bash
+# macOS / Linux
+export PERSONAL_ACCESS_TOKEN="$(printf '%s' 'tu-email@empresa.com:tu-pat-de-la-nube' | base64)"
+```
+
+```toml
+[mcp_servers.azdo-onprem]
+command = "npx"
+args = ["-y", "github:dsquintero/azure-devops-server-mcp"]
+env_vars = ["AZURE_DEVOPS_PAT"]
+startup_timeout_sec = 30
+
+[mcp_servers.azdo-onprem.env]
+AZURE_DEVOPS_ORG_URL = "https://your-devops-server.com/CollectionName"
+
+[mcp_servers.azdo-cloud]
+command = "npx"
+args = ["-y", "@azure-devops/mcp", "TU_ORG_CLOUD", "-a", "pat", "-d", "core", "repositories", "pipelines"]
+env_vars = ["PERSONAL_ACCESS_TOKEN"]
+startup_timeout_sec = 30
+```
+
 `TU_ORG_CLOUD` es solo el nombre de la organización (la parte después de `dev.azure.com/`).
 
 ### Limitaciones entre la nube y el servidor propio
@@ -347,6 +400,6 @@ npm install
 npm test
 ```
 
-Para probar una copia local en Claude Code u OpenCode, reemplaza el comando `npx` por `node /ruta/absoluta/a/azure-devops-server-mcp/index.js`.
+Para probar una copia local en Claude Code, OpenCode o Codex, reemplaza el comando `npx` por `node /ruta/absoluta/a/azure-devops-server-mcp/index.js`.
 
 Las pruebas levantan el servidor MCP real por stdio contra un Azure DevOps Server simulado y verifican URLs, versiones de la API y el contenido de las peticiones.

@@ -1,0 +1,13 @@
+# Codex (CLI, extensión de IDE y app de escritorio)
+# Global: ~/.codex/config.toml · Proyecto (solo proyectos de confianza): .codex/config.toml
+
+[mcp_servers.azure-devops-server-mcp]
+command = "npx"
+args = ["-y", "github:dsquintero/azure-devops-server-mcp"]
+# Reenvía la variable desde tu terminal: el PAT no queda escrito en el archivo.
+env_vars = ["AZURE_DEVOPS_PAT"]
+# La primera ejecución de npx descarga el paquete; el valor por defecto (10 s) puede quedarse corto.
+startup_timeout_sec = 30
+
+[mcp_servers.azure-devops-server-mcp.env]
+AZURE_DEVOPS_ORG_URL = "https://your-devops-server.com/CollectionName"
